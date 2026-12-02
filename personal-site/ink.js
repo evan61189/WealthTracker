@@ -14,11 +14,13 @@
   gl.getExtension("OES_texture_float_linear");
 
   const CFG = {
-    SIM: 168, DYE: 768,
-    PRESSURE_ITERS: 20, CURL: 42,
-    VEL_DISSIPATION: 0.8, DYE_DISSIPATION: 1.7, PRESSURE_DECAY: 0.8,
-    FORCE: 8500, RADIUS: 0.0004, INK_PER_PX: 0.0055,
+    SIM: 168, DYE: 896,
+    PRESSURE_ITERS: 20, CURL: 32,
+    VEL_DISSIPATION: 0.7, DYE_DISSIPATION: 1.2, PRESSURE_DECAY: 0.8,
+    FOLLOW: 0.6, INK_SIGMA: 3.6, VEL_SIGMA: 14, INK_PER_PX: 0.07, JITTER: 0.35,  // sigmas in CSS px on a ~900px screen
   };
+
+  Object.assign(CFG, window.INK_OVERRIDE || {});   // handy for tuning from the console
 
   /* ---------- shaders ---------- */
   const VS = `#version 300 es
@@ -33,7 +35,7 @@
   const FS = {
     clear: `${head} uniform sampler2D uT; uniform float k; void main(){ o = k*texture(uT,vUv); }`,
     splat: `${head} uniform sampler2D uT; uniform float aspect, radius; uniform vec4 color; uniform vec2 point;
-      void main(){ vec2 p = vUv-point; p.x *= aspect; o = texture(uT,vUv) + exp(-dot(p,p)/radius)*color; }`,
+      void main(){ vec2 p = vUv-point; p.x *= aspect; o = clamp(texture(uT,vUv) + exp(-dot(p,p)/radius)*color, -800., 800.); }`,
     advect: `${head} uniform sampler2D uV, uS; uniform vec2 texel; uniform float dt, diss;
       void main(){ vec2 c = vUv - dt*texture(uV,vUv).xy*texel; o = texture(uS,c)/(1.+diss*dt); }`,
     divergence: `${head} uniform sampler2D uV;
@@ -55,11 +57,11 @@
         o = vec4(texture(uV,vUv).xy - vec2(R-L,T-B),0.,1.); }`,
     display: `${head} uniform sampler2D uT; uniform float uDark;
       void main(){ vec4 c = texture(uT,vUv);
-        float a = smoothstep(.01, .4, c.a);    // thin wisps soft, dense ink fully opaque
+        float a = 1. - exp(-c.a * 2.4);         // gradual: thin ink reads as grey smoke, cores go black
         vec3 rgb = c.rgb/max(c.a,1e-3);
         float black = 1. - smoothstep(.05, .35, max(rgb.r, max(rgb.g, rgb.b)));
         a *= 1. - uDark*black;                  // black ink melts away once the stage goes dark
-        a = clamp(a,0.,.97);
+        a = clamp(a,0.,.95);
         o = vec4(rgb*a, a); }`,
   };
 
@@ -131,29 +133,30 @@
   function run(prog, target, texel) {
     gl.useProgram(prog.p);
     if (prog.u.texel && texel) gl.uniform2f(prog.u.texel, texel[0], texel[1]);
-    if (target) { gl.viewport(0, 0, target.w, target.h); gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb); }
-    else { gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
+    // simulation passes must overwrite, never blend; only the final composite blends
+    if (target) { gl.disable(gl.BLEND); gl.viewport(0, 0, target.w, target.h); gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb); }
+    else { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
     gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
   }
 
-  function splat(x, y, dx, dy, color, radius) {
+  function splat(x, y, dx, dy, color, radius, velRadius) {
     const aspect = canvas.width / canvas.height;
     const sp = progs.splat;
     gl.useProgram(sp.p);
     gl.uniform1f(sp.u.aspect, aspect);
     gl.uniform2f(sp.u.point, x, y);
-    gl.uniform1f(sp.u.radius, radius);
+    gl.uniform1f(sp.u.radius, velRadius);          // wide, smooth push
     gl.uniform1i(sp.u.uT, vel.r.bind(0));
     gl.uniform4f(sp.u.color, dx, dy, 0, 0);
     run(sp, vel.w, [vel.r.tx, vel.r.ty]); vel.swap();
     gl.useProgram(sp.p);
+    gl.uniform1f(sp.u.radius, radius);             // thin ink line
     gl.uniform1i(sp.u.uT, dye.r.bind(0));
     gl.uniform4f(sp.u.color, ...color);
     run(sp, dye.w, [dye.r.tx, dye.r.ty]); dye.swap();
   }
 
   function step(dt) {
-    gl.disable(gl.BLEND);
     const T = [vel.r.tx, vel.r.ty];
     let P = progs.curl; gl.useProgram(P.p); gl.uniform1i(P.u.uV, vel.r.bind(0)); run(P, curlF, T);
     P = progs.vorticity; gl.useProgram(P.p); gl.uniform1i(P.u.uV, vel.r.bind(0)); gl.uniform1i(P.u.uC, curlF.bind(1));
@@ -173,7 +176,6 @@
   }
 
   function render() {
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
@@ -186,33 +188,45 @@
   let last = performance.now(), prev = null, hue = 0, wasActive = false;
 
   function frame(now) {
-    const dt = Math.min((now - last) / 1000, 1 / 30); last = now;
+    // dt cap is generous so slow devices still run the fluid in real time
+    const realDt = Math.max((now - last) / 1000, 1 / 240);
+    const dt = Math.min(realDt, 1 / 30); last = now;
     const S = window.STAGE;
-    if (!S || !S.active) { if (wasActive) { canvas.style.opacity = 0; wasActive = false; } requestAnimationFrame(frame); return; }
+    if (!S || !S.active) { if (wasActive) { canvas.style.opacity = 0; wasActive = false; } prev = null; requestAnimationFrame(frame); return; }
     if (!wasActive) { canvas.style.opacity = 1; wasActive = true; }
 
     const W = host.clientWidth, H = host.clientHeight;
-    const x = S.auto ? S.x : S.px, y = S.auto ? S.y : S.py;
-    if (prev) {
-      let dx = x - prev.x, dy = y - prev.y;
+    // ink only comes from a real finger or mouse — never on its own
+    let src = null;
+    if (S.touching) src = { x: S.tx, y: S.ty, id: "t" + S.touchId };
+    else if (!S.auto) src = { x: S.px, y: S.py, id: "m" };
+
+    if (src && prev && prev.id === src.id) {
+      const dx = src.x - prev.x, dy = src.y - prev.y;
       const dist = Math.hypot(dx, dy);
-      if (dist > 0.5 && dist < 220) {          // ignore teleports (first frame, scroll jumps)
-        // interpolate along fast moves so the ink trail stays continuous
-        const n = Math.min(Math.ceil(dist / 14), 8);
-        const dark = S.isDark(x, y);
+      if (dist > 0.5 && dist < 260) {
+        const n = Math.min(Math.ceil(dist / 8), 12);     // sub-splats keep the trail continuous
+        const dark = S.isDark(src.x, src.y);
         hue = (hue + dist * 0.0009) % 1;
-        const col = dark ? [...hsv(hue, 0.85, 1), 1] : [0.012, 0.013, 0.018, 1];
-        // ink is proportional to distance travelled, so it is frame-rate independent
-        const amt = Math.min(dist, 80) * CFG.INK_PER_PX * (dark ? 1.8 : 1) * (S.auto ? 0.3 : 1);
-        const force = S.auto ? CFG.FORCE * 0.7 : CFG.FORCE;
+        const col = dark ? [...hsv(hue, 0.85, 1), 1] : [0.01, 0.011, 0.016, 1];
+        let amt = Math.min(dist, 90) * CFG.INK_PER_PX * (dark ? 2.4 : 1);
+        const nx = -dy / dist, ny = dx / dist;           // perpendicular, for a little turbulence
+        // push the fluid at roughly the finger's own speed (in sim texels/s), whatever the screen size
+        const sw = vel.r.w, sh = vel.r.h;
+        const f = Math.min(1.2, Math.max(0.6, Math.min(W, H) / 900));   // thinner lines on small screens
+        const rDye = 2 * (CFG.INK_SIGMA * f / H) ** 2, rVel = 2 * (CFG.VEL_SIGMA * f / H) ** 2;
+        amt /= f;                                         // thinner line, same darkness
         for (let i = 1; i <= n; i++) {
           const px = prev.x + dx * i / n, py = prev.y + dy * i / n;
-          splat(px / W, 1 - py / H, dx / W * force / n, -dy / H * force / n,
-                col.map(c => c * amt / n), CFG.RADIUS * (S.auto ? 0.85 : 1));
+          const j = (Math.random() - 0.5) * CFG.JITTER * dist;
+          const vx = dx + nx * j, vy = dy + ny * j;
+          const ux = vx / W / realDt * sw * CFG.FOLLOW / n, uy = -vy / H / realDt * sh * CFG.FOLLOW / n;
+          splat(px / W, 1 - py / H, ux, uy,
+                col.map(c => c * amt / n), rDye * (0.7 + Math.random() * 0.6), rVel);
         }
       }
     }
-    prev = { x, y };
+    prev = src;
     step(dt);
     render();
     requestAnimationFrame(frame);

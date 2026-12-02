@@ -357,6 +357,12 @@ addEventListener("pointermove", e => {
   if (e.pointerType === "mouse") pointer.fine = true;
 }, { passive: true });
 document.addEventListener("pointerleave", () => (pointer.last = -1e9));
+// touch: follow the finger (passive, so scrolling still works)
+const touch = { x: 0, y: 0, on: false, id: 0 };
+addEventListener("touchstart", e => { const t = e.touches[0]; touch.x = t.clientX; touch.y = t.clientY; touch.on = true; touch.id++; }, { passive: true });
+addEventListener("touchmove", e => { const t = e.touches[0]; touch.x = t.clientX; touch.y = t.clientY; touch.on = true; }, { passive: true });
+addEventListener("touchend", e => { if (!e.touches.length) touch.on = false; }, { passive: true });
+addEventListener("touchcancel", () => (touch.on = false), { passive: true });
 if (!pointer.fine) $(".hint-move").textContent = "PART BUILDER · PART MACHINE";
 
 const reveal = { x: 0, y: 0, r: 0 };
@@ -406,11 +412,12 @@ function frame(now) {
   fig.style.transformOrigin = `${NOSE_X * 100}% 100%`;
 
   let tx, ty, tr;
-  if (!idle && pointer.fine) {
-    // pointer in figure coordinates (account for parallax + scale roughly)
+  if (touch.on || (!idle && pointer.fine)) {
+    // pointer / finger in figure coordinates (account for parallax + scale roughly)
     const box = fig.getBoundingClientRect();
-    tx = (pointer.x - box.left) / box.width * fw;
-    ty = (pointer.y - box.top) / box.height * fh;
+    const ox = touch.on ? touch.x : pointer.x, oy = touch.on ? touch.y : pointer.y;
+    tx = (ox - box.left) / box.width * fw;
+    ty = (oy - box.top) / box.height * fh;
     tr = fw * 0.16;
   } else {
     tx = fw * (NOSE_X + Math.sin(t * 0.7) * 0.16);
@@ -429,6 +436,7 @@ function frame(now) {
     auto: idle || !pointer.fine,
     x: figLeft + reveal.x + dx, y: vh - fh + reveal.y + dy,
     px: pointer.x, py: pointer.y,
+    touching: touch.on, tx: touch.x, ty: touch.y, touchId: touch.id,
     isDark: (x, y) => x >= panel.x && y >= waveY(x, t),
   };
 

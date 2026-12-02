@@ -59,7 +59,7 @@ img { display: block; max-width: none; }
 /* ---------- stage ---------- */
 .stage { position: relative; height: 340vh; z-index: 1; }
 .stage-sticky {
-  position: sticky; top: 0; height: 100vh; height: 100svh;
+  position: sticky; top: 0; height: 100vh; height: 100dvh;
   overflow: hidden;
 }
 
@@ -132,7 +132,7 @@ img { display: block; max-width: none; }
 /* ---------- story ---------- */
 .story { position: relative; z-index: 1; color: #fff; }
 .story-sticky {
-  position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden;
+  position: sticky; top: 0; height: 100vh; height: 100dvh; overflow: hidden;
 }
 .story-label {
   position: absolute; top: calc(var(--pad) + clamp(60px, 7vw, 110px)); left: var(--pad);
