@@ -307,7 +307,7 @@ function drawMachine(t) {
   const band = 0.035;
 
   c.lineWidth = 0.7 * DPR;
-  c.strokeStyle = "rgba(90,230,255,.20)";
+  c.strokeStyle = "rgba(90,230,255,.06)";
   c.beginPath();
   const hot = [];
   for (let i = 0; i < E.length; i += 2) {
@@ -318,17 +318,17 @@ function drawMachine(t) {
   }
   c.stroke();
   c.globalCompositeOperation = "lighter";
-  c.strokeStyle = "rgba(120,245,255,.85)"; c.lineWidth = 1.1 * DPR;
+  c.strokeStyle = "rgba(120,245,255,.55)"; c.lineWidth = 0.9 * DPR;
   c.beginPath();
   for (let i = 0; i < hot.length; i += 4) { c.moveTo(hot[i], hot[i + 1]); c.lineTo(hot[i + 2], hot[i + 3]); }
   c.stroke();
   // vertices
-  const s = 1.6 * DPR;
+  const s = 1.3 * DPR;
   for (let i = 0; i < 468; i++) {
     const x = P[i * 3] * w, y = P[i * 3 + 1] * h;
     const near = Math.abs(P[i * 3 + 1] - scan) < band;
     const fl = hash(i, Math.floor(t * 6));
-    c.fillStyle = near ? "rgba(220,255,255,.95)" : `rgba(140,240,255,${0.25 + fl * 0.35})`;
+    c.fillStyle = near ? "rgba(220,255,255,.9)" : `rgba(140,240,255,${0.06 + fl * 0.12})`;
     const ss = near ? s * 1.6 : s;
     c.fillRect(x - ss / 2, y - ss / 2, ss, ss);
   }

@@ -18,5 +18,5 @@ Then open http://localhost:8000. To deploy, drag the `personal-site` folder onto
 
 ## Assets
 - `assets/portrait.webp`: background-removed, colour-corrected photo
-- `assets/machine.webp`: the chrome/edge-glow "machine" version of the same photo
+- `assets/machine.webp`: procedurally rendered robot interior aligned to your face landmarks (chrome plating, temple processor bay, cheek cavity with gears and a hydraulic piston, lens eyes, mouth grille, cabled neck and spine, armour plating)
 - `assets/mesh.js`: 478 face landmarks and mesh edges detected from the photo (MediaPipe)
