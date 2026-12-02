@@ -422,6 +422,16 @@ function frame(now) {
   reveal.y = lerp(reveal.y || ty, ty, 0.14);
   reveal.r = lerp(reveal.r, tr, 0.08);
 
+  // shared with ink.js: where the ink should pour from and what colour it is there
+  window.STAGE = {
+    active: sr.bottom > 0,
+    cover: coverK,
+    auto: idle || !pointer.fine,
+    x: figLeft + reveal.x + dx, y: vh - fh + reveal.y + dy,
+    px: pointer.x, py: pointer.y,
+    isDark: (x, y) => x >= panel.x && y >= waveY(x, t),
+  };
+
   fig.style.setProperty("--split", `${splitPct.toFixed(2)}%`);
   fig.style.setProperty("--mx", `${reveal.x.toFixed(1)}px`);
   fig.style.setProperty("--my", `${reveal.y.toFixed(1)}px`);

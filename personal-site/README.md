@@ -2,6 +2,7 @@
 
 A single-page personal site, modelled on the scroll-driven portrait site from the Instagram reel. Plain HTML/CSS/JS, no build step.
 
+- **Ink** (`ink.js`): a WebGL fluid simulation. Moving the cursor pours black ink that curls like smoke in water; on the dark side it turns rainbow. With no cursor (phones, or when idle) it flows on its own around the face.
 - **Hero**: your cut-out portrait over a background of animated binary-digit contour lines. Moving the cursor reveals the "machine" layer under it: a chrome version of the photo with your 478-point face mesh scanning over it.
 - **Scroll**: a dark panel slides in and parks on your nose, splitting the face into **PART BUILDER. / PART MACHINE.** It then floods the screen and a giant **BUILDER** rises.
 - **Story**: a pinned horizontal timeline of six chapters with a progress rail.
