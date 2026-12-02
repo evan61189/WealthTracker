@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Evan — Part Builder. Part Machine.</title>
+  <meta name="description" content="Builder by trade. Running construction with AI." />
+  <meta name="theme-color" content="#0b0b0d" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="preload" as="image" href="assets/portrait.webp" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="binary" aria-hidden="true"></canvas>
+
+  <header class="top">
+    <a class="logo" href="#top" data-config="logo"><span>EVAN</span><span>BUILDS</span></a>
+    <nav class="nav">
+      <a href="#story">Story</a>
+      <a href="#work">Work with me</a>
+      <a href="#contact">Contact</a>
+    </nav>
+  </header>
+
+  <!-- HERO / SPLIT STAGE -->
+  <section class="stage" id="top">
+    <div class="stage-sticky">
+      <h1 class="headline headline-left" aria-label="Part builder. Part machine.">
+        <span>PART</span><span>BUILDER.</span>
+      </h1>
+      <p class="headline headline-right" aria-hidden="true">
+        <span>PART</span><span>MACHINE.</span>
+      </p>
+
+      <div class="figure" id="figure">
+        <img class="human" src="assets/portrait.webp" alt="Portrait of Evan" draggable="false" />
+        <canvas class="machine" id="machine" aria-hidden="true"></canvas>
+        <div class="seam" aria-hidden="true"></div>
+      </div>
+
+      <div class="giant" aria-hidden="true">BUILDER</div>
+
+      <div class="hud hud-left" aria-hidden="true">
+        <div>FACE MESH · <span id="pts">478</span> PTS</div>
+        <div>YAW <span id="yaw">0.0</span>° · PITCH <span id="pitch">0.0</span>° · <span id="state">SCANNING</span></div>
+      </div>
+      <div class="hud hud-right" aria-hidden="true">
+        <div class="hint-move">MOVE TO REVEAL</div>
+        <div>SCROLL TO GO DEEPER</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STORY: horizontal timeline -->
+  <section class="story" id="story">
+    <div class="story-sticky">
+      <div class="story-label">
+        <span class="mono">// THE STORY SO FAR</span>
+      </div>
+      <div class="track" id="track"></div>
+      <div class="timeline" id="timeline">
+        <div class="phase phase-a"><span>IN THE FIELD</span></div>
+        <div class="phase phase-b"><span>BUILDING THE MACHINE</span></div>
+        <div class="rail"><div class="rail-fill" id="railFill"></div></div>
+        <ol class="ticks" id="ticks"></ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- WORK WITH ME -->
+  <section class="work" id="work">
+    <h2 class="section-title">WORK WITH ME.</h2>
+    <ol class="offers" id="offers"></ol>
+  </section>
+
+  <!-- CONTACT -->
+  <section class="contact" id="contact">
+    <p class="mono kicker">// GET IN TOUCH</p>
+    <a class="email" id="email" href="#"></a>
+    <button class="copy mono" id="copy" type="button">Copy email</button>
+
+    <footer class="foot">
+      <div class="foot-logo" data-config="logo"><span>EVAN</span><span>BUILDS</span></div>
+      <ul class="socials" id="socials"></ul>
+      <div class="mono foot-note">© <span id="year"></span> · Built with Claude</div>
+    </footer>
+  </section>
+
+  <script src="assets/mesh.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>
