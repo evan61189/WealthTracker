@@ -16,8 +16,8 @@
   const CFG = {
     SIM: 168, DYE: 896,
     PRESSURE_ITERS: 20, CURL: 32,
-    VEL_DISSIPATION: 0.7, DYE_DISSIPATION: 1.2, PRESSURE_DECAY: 0.8,
-    FOLLOW: 0.6, INK_SIGMA: 3.6, VEL_SIGMA: 14, INK_PER_PX: 0.07, JITTER: 0.35,  // sigmas in CSS px on a ~900px screen
+    VEL_DISSIPATION: 0.7, DYE_DISSIPATION: 0.9, PRESSURE_DECAY: 0.8,
+    FOLLOW: 0.6, INK_SIGMA: 8, VEL_SIGMA: 18, INK_PER_PX: 0.07, JITTER: 0.35,  // sigmas in CSS px on a ~900px screen
   };
 
   Object.assign(CFG, window.INK_OVERRIDE || {});   // handy for tuning from the console
@@ -55,14 +55,26 @@
     gradient: `${head} uniform sampler2D uP, uV;
       void main(){ float L=texture(uP,vL).x, R=texture(uP,vR).x, T=texture(uP,vT).x, B=texture(uP,vB).x;
         o = vec4(texture(uV,vUv).xy - vec2(R-L,T-B),0.,1.); }`,
-    display: `${head} uniform sampler2D uT; uniform float uDark;
+    display: `${head} uniform sampler2D uT, uR; uniform float uDark, uHasR; uniform vec4 uFig; uniform vec2 uView;
       void main(){ vec4 c = texture(uT,vUv);
-        float a = 1. - exp(-c.a * 2.4);         // gradual: thin ink reads as grey smoke, cores go black
         vec3 rgb = c.rgb/max(c.a,1e-3);
-        float black = 1. - smoothstep(.05, .35, max(rgb.r, max(rgb.g, rgb.b)));
-        a *= 1. - uDark*black;                  // black ink melts away once the stage goes dark
-        a = clamp(a,0.,.95);
-        o = vec4(rgb*a, a); }`,
+        float black = 1. - smoothstep(.05, .35, max(rgb.r, max(rgb.g, rgb.b)));   // black ink = robot reveal
+        // colour ink (dark side): soft dye, as before
+        float a = clamp(1. - exp(-c.a * 2.4), 0., .95);
+        vec4 dyeOut = vec4(rgb*a, a);
+        // black ink: a window onto the robot underneath, with a faint cyan rim and smoke off the figure
+        vec2 sp = vec2(vUv.x, 1.-vUv.y) * uView;                 // CSS px from the stage's top-left
+        vec2 fu = (sp - uFig.xy) / uFig.zw;
+        vec4 rob = uHasR * texture(uR, fu);                       // premultiplied
+        if (fu.x < 0. || fu.x > 1. || fu.y < 0. || fu.y > 1.) rob = vec4(0.);
+        float m = smoothstep(.015, .3, c.a);                      // reveal mask: wisps feather, cores open fully
+        float rim = m * (1. - m) * 4. * rob.a;
+        vec4 revealOut = rob * m;
+        revealOut.rgb += vec3(.27,.94,1.) * rim * .22;
+        float smoke = (1. - exp(-c.a*2.4)) * .22 * (1. - rob.a);
+        revealOut += vec4(vec3(.02,.02,.03)*smoke, smoke) * (1. - revealOut.a);
+        revealOut *= 1. - uDark;                                  // the whole robot is on show once the stage goes dark
+        o = mix(dyeOut, revealOut, black); }`,
   };
 
   function compile(type, src) {
@@ -89,6 +101,22 @@
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array([0, 1, 2, 0, 2, 3]), gl.STATIC_DRAW);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   gl.enableVertexAttribArray(0);
+
+  /* robot texture, refreshed from main.js's machine canvas while there is ink on screen */
+  const robotTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, robotTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  let robotOk = false;
+  function uploadRobot(src) {
+    if (!src || !src.width) return;
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, robotTex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); robotOk = true; } catch (e) { robotOk = false; }
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  }
 
   /* ---------- framebuffers ---------- */
   function fbo(w, h, ifmt, fmt) {
@@ -175,17 +203,22 @@
     run(P, dye.w); dye.swap();
   }
 
-  function render() {
+  function render(S) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     const P = progs.display; gl.useProgram(P.p); gl.uniform1i(P.u.uT, dye.r.bind(0));
-    gl.uniform1f(P.u.uDark, (window.STAGE && window.STAGE.cover) || 0); run(P, null);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, robotTex); gl.uniform1i(P.u.uR, 2);
+    const h = host.getBoundingClientRect(), f = S.fig;
+    gl.uniform4f(P.u.uFig, f.left - h.left, f.top - h.top, f.width, f.height);
+    gl.uniform2f(P.u.uView, host.clientWidth, host.clientHeight);
+    gl.uniform1f(P.u.uHasR, robotOk ? 1 : 0);
+    gl.uniform1f(P.u.uDark, S.cover || 0); run(P, null);
   }
 
   /* ---------- driving it ---------- */
   const hsv = (h, s, v) => { const f = n => { const k = (n + h * 6) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); }; return [f(5), f(3), f(1)]; };
-  let last = performance.now(), prev = null, hue = 0, wasActive = false;
+  let last = performance.now(), prev = null, hue = 0, wasActive = false, lastInk = -1e9;
 
   function frame(now) {
     // dt cap is generous so slow devices still run the fluid in real time
@@ -216,6 +249,7 @@
         const f = Math.min(1.2, Math.max(0.6, Math.min(W, H) / 900));   // thinner lines on small screens
         const rDye = 2 * (CFG.INK_SIGMA * f / H) ** 2, rVel = 2 * (CFG.VEL_SIGMA * f / H) ** 2;
         amt /= f;                                         // thinner line, same darkness
+        lastInk = now;
         for (let i = 1; i <= n; i++) {
           const px = prev.x + dx * i / n, py = prev.y + dy * i / n;
           const j = (Math.random() - 0.5) * CFG.JITTER * dist;
@@ -228,7 +262,8 @@
     }
     prev = src;
     step(dt);
-    render();
+    if (now - lastInk < 4000) uploadRobot(S.machine);   // only pay for the copy while ink is visible
+    render(S);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

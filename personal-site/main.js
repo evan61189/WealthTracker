@@ -363,7 +363,7 @@ addEventListener("touchstart", e => { const t = e.touches[0]; touch.x = t.client
 addEventListener("touchmove", e => { const t = e.touches[0]; touch.x = t.clientX; touch.y = t.clientY; touch.on = true; }, { passive: true });
 addEventListener("touchend", e => { if (!e.touches.length) touch.on = false; }, { passive: true });
 addEventListener("touchcancel", () => (touch.on = false), { passive: true });
-if (!pointer.fine) $(".hint-move").textContent = "PART BUILDER · PART MACHINE";
+if (!pointer.fine) $(".hint-move").textContent = "DRAG TO REVEAL";
 
 const reveal = { x: 0, y: 0, r: 0 };
 const tilt = { yaw: 0, pitch: 0 };
@@ -438,6 +438,7 @@ function frame(now) {
     px: pointer.x, py: pointer.y,
     touching: touch.on, tx: touch.x, ty: touch.y, touchId: touch.id,
     isDark: (x, y) => x >= panel.x && y >= waveY(x, t),
+    machine: mcv, fig: fig.getBoundingClientRect(),   // ink reveals the robot through this canvas
   };
 
   fig.style.setProperty("--split", `${splitPct.toFixed(2)}%`);
